@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dropzone Royale</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#111827; color:#fff; font-family: system-ui, -apple-system, Segoe UI, sans-serif; overflow:hidden; }
+  #gameWrap { position:relative; width:100vw; height:100vh; display:grid; place-items:center; background:radial-gradient(circle at 50% 40%,#263b55,#101827 70%); }
+  canvas { display:block; width:min(100vw, 140vh); height:min(100vh, 71.43vw); max-width:100vw; max-height:100vh; background:#80c85c; border:2px solid #30445b; box-shadow:0 18px 70px #0009; cursor:crosshair; touch-action:none; }
+  #overlay { position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; background:#07111dcc; padding:18px; }
+  .panel { width:min(560px,96vw); padding:26px; border:1px solid #66829b; border-radius:22px; background:linear-gradient(145deg,#243b55,#141f31); box-shadow:0 20px 60px #0008; text-align:center; }
+  h1 { margin:0 0 5px; font-size:clamp(32px,7vw,54px); letter-spacing:-2px; }
+  .sub { color:#c8d8e8; margin:0 0 22px; }
+  .choices { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:18px 0; }
+  button { touch-action:manipulation; position:relative; z-index:5; border:0; border-radius:12px; padding:14px 16px; color:#fff; font-weight:800; font-size:16px; cursor:pointer; background:#2878d0; box-shadow:inset 0 -3px #0002; }
+  button:hover { filter:brightness(1.13); transform:translateY(-1px); }
+  button.secondary { background:#42556c; }
+  button.selected { outline:3px solid #f9d65c; }
+  #start { width:100%; background:#f0a928; color:#182235; font-size:19px; margin-top:8px; }
+  .help { color:#c5d3e1; font-size:13px; line-height:1.55; margin-top:17px; }
+  #hud { position:absolute; inset:0; z-index:10; pointer-events:none; display:none; }
+  .pill { position:absolute; top:14px; padding:9px 13px; border-radius:12px; background:#101b2bd9; border:1px solid #ffffff30; font-weight:750; text-shadow:0 1px 2px #000; }
+  #stats { left:14px; } #zone { right:14px; text-align:right; }
+  #bottom { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:flex; gap:9px; align-items:center; }
+  .bar { width:150px; height:12px; background:#152238; border:1px solid #ffffff55; border-radius:9px; overflow:hidden; }
+  .fill { height:100%; width:100%; }
+  #healthFill { background:#38d66b; } #shieldFill { background:#39a9ff; }
+  #hint { position:absolute; left:14px; bottom:14px; background:#101b2bd9; padding:8px 11px; border-radius:10px; font-size:12px; color:#d7e5f1; }
+  #toast { position:absolute; top:75px; left:50%; transform:translateX(-50%); padding:9px 15px; background:#101b2be8; border-radius:10px; font-weight:700; opacity:0; transition:opacity .2s; }
+  #restart { position:absolute; top:14px; left:50%; transform:translateX(-50%); pointer-events:auto; padding:8px 12px; font-size:12px; background:#42556c; display:none; }
+  #mobileControls { display:none; position:absolute; inset:0; pointer-events:none; }
+  .touchPad { position:absolute; bottom:24px; width:124px; height:124px; border-radius:50%; background:#13253c88; border:2px solid #ffffff80; pointer-events:auto; touch-action:none; }
+  #stick { left:22px; }
+  #aimPad { right:22px; }
+  .touchButton { position:absolute; right:160px; bottom:35px; width:62px; height:62px; border-radius:50%; padding:5px; font-size:12px; background:#e39a25e8; pointer-events:auto; touch-action:none; }
+  #healTouch { right:160px; bottom:108px; background:#32a66be8; }
+  #buildTouch { right:230px; bottom:35px; background:#3979bce8; }
+  .touchDot { position:absolute; left:50%; top:50%; width:42px; height:42px; margin:-21px; border-radius:50%; background:#ffffffa8; border:2px solid #fff; }
+  @media (pointer:coarse) { #mobileControls { display:block; } #hint { display:none; } }
+  @media (max-width:650px) { #hint { display:none; } .pill {font-size:12px; padding:7px 9px;} #bottom {bottom:8px; gap:5px;} .bar{width:90px;} }
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <canvas id="game" width="1000" height="700"></canvas>
+  <div id="mobileControls">
+    <div id="stick" class="touchPad"><div id="stickDot" class="touchDot"></div></div>
+    <div id="aimPad" class="touchPad"><div id="aimDot" class="touchDot"></div></div>
+    <button id="fireTouch" class="touchButton">FIRE</button>
+    <button id="healTouch" class="touchButton">HEAL</button>
+    <button id="buildTouch" class="touchButton">BUILD</button>
+  </div>
+  <div id="hud">
+    <div id="stats" class="pill">👥 <span id="players">0</span> left · 🏆 <span id="kills">0</span> eliminations</div>
+    <div id="zone" class="pill">⛈️ Safe zone <span id="stormText">100%</span><br><small id="phase">Storm forming</small></div>
+    <div id="bottom">
+      <span>❤️</span><div class="bar"><div id="healthFill" class="fill"></div></div>
+      <span>🛡️</span><div class="bar"><div id="shieldFill" class="fill"></div></div>
+      <span id="ammo">🔫 30</span>
+    </div>
+    <div id="hint">Move: WASD / arrows · Aim: mouse · Shoot: click / Space · Build: Q · Heal: E</div>
+    <div id="toast"></div>
+    <button id="restart">↻ New match</button>
+  </div>
+  <div id="overlay">
+    <div class="panel">
+      <h1>DROPZONE <span style="color:#ffc34e">ROYALE</span></h1>
+      <p class="sub">Drop in. Gear up. Stay inside the storm. Be the last one standing.</p>
+      <div class="choices">
+        <button id="solo" class="selected">SOLO<br><small>1 player + bots</small></button>
+        <button id="duo" class="secondary">LOCAL DUO<br><small>2 players + bots</small></button>
+      </div>
+      <button id="start">DEPLOY</button>
+      <div class="help">
+        <b>Player 1:</b> WASD, mouse to aim, click or Space to fire, Q to build, E to heal.<br>
+        <b>Player 2:</b> Arrow keys, aim with IJKL, Right Shift to fire, O to build, P to heal.<br>
+        Find glowing loot crates for ammo, shield and medkits. Local Duo is same-device multiplayer.
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+'use strict';
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+const W=canvas.width,H=canvas.height;
+const overlay=document.getElementById('overlay'), hud=document.getElementById('hud');
+const $=id=>document.getElementById(id);
+let mode='solo', running=false, ended=false, last=0, elapsed=0, kills=0, players=[], bots=[], bullets=[], loot=[], walls=[], keys={}, mouse={x:500,y:350,down:false}, storm, toastTimer=0;
+let touchMove={x:0,y:0}, touchAim={x:1,y:0}, touchFiring=false;
+const rand=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function say(s){$('toast').textContent=s;$('toast').style.opacity=1;toastTimer=2;}
+function circle(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+function makePlayer(x,y,n){return {x,y,r:14,hp:100,shield:25,ammo:40,med:2,angle:0,cd:0,build:4,alive:true,id:n,color:n===1?'#26a9ff':'#ff8a36',speed:205};}
+function makeBot(i){let a=rand(0,Math.PI*2),r=rand(90,390);return {x:500+Math.cos(a)*r,y:350+Math.sin(a)*r,r:13,hp:100,shield:rand(0,35),ammo:999,angle:0,cd:rand(.2,1.5),alive:true,color:['#e75b72','#9c71e8','#e4b83d','#35b98c'][i%4],speed:rand(85,115),think:0,target:null};}
+function startGame(){
+  mode=mode; players=[makePlayer(455,350,1)]; if(mode==='duo')players.push(makePlayer(535,350,2));
+  bots=Array.from({length:mode==='solo'?15:12},(_,i)=>makeBot(i));
+  bullets=[];loot=[];walls=[];kills=0;elapsed=0;ended=false;running=true;last=performance.now();
+  storm={x:500,y:350,r:490,start:490,target:95,phase:0,wait:12,shrink:0};
+  for(let i=0;i<22;i++)loot.push({x:rand(45,955),y:rand(45,655),type:['crate','ammo','shield','med'][i%4],taken:false});
+  overlay.style.display='none';hud.style.display='block';$('restart').style.display='block';say('Land, loot up and watch the storm!');
+  requestAnimationFrame(loop);
+}
+function aliveCount(){return players.filter(p=>p.alive).length+bots.filter(b=>b.alive).length;}
+function allFighters(){return [...players.filter(p=>p.alive),...bots.filter(b=>b.alive)];}
+function aimPlayer(p){
+  if(p.id===1){p.angle=(Math.abs(touchAim.x)+Math.abs(touchAim.y)>.2 && window.matchMedia('(pointer:coarse)').matches)?Math.atan2(touchAim.y,touchAim.x):Math.atan2(mouse.y-p.y,mouse.x-p.x);}
+  else {let dx=(keys.KeyL?1:0)-(keys.KeyJ?1:0),dy=(keys.KeyK?1:0)-(keys.KeyI?1:0);if(dx||dy)p.angle=Math.atan2(dy,dx);}
+}
+function shoot(p){
+  if(p.cd>0||p.ammo<=0||!p.alive)return;
+  p.cd=.22;p.ammo--;
+  bullets.push({x:p.x+Math.cos(p.angle)*18,y:p.y+Math.sin(p.angle)*18,vx:Math.cos(p.angle)*520,vy:Math.sin(p.angle)*520,life:1.15,owner:p,damage:24});
+}
+function hit(target,damage,owner){
+  if(!target.alive)return;
+  let d=Math.min(target.shield,damage);target.shield-=d;target.hp-=damage-d;
+  if(target.hp<=0){target.hp=0;target.alive=false;if(players.includes(owner)){kills++;say('Opponent eliminated!');}else if(players.includes(target))say('Player '+target.id+' was eliminated!');}
+}
+function build(p){
+  if(!p.alive||p.build<=0)return;
+  const x=clamp(p.x+Math.cos(p.angle)*48,20,W-20),y=clamp(p.y+Math.sin(p.angle)*48,20,H-20);
+  walls.push({x,y,w:42,h:15,hp:110,life:16,owner:p});p.build--;say('Wall built · '+p.build+' left');
+}
+function heal(p){if(p.alive&&p.med>0&&p.hp<100){p.med--;p.hp=Math.min(100,p.hp+40);say('Medkit used');}}
+function updatePlayer(p,dt){
+  if(!p.alive)return;
+  let dx=0,dy=0;
+  if(p.id===1){dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+touchMove.x;dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+touchMove.y;}
+  else {dx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);dy=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);}
+  if(dx||dy){let l=Math.hypot(dx,dy);p.x+=dx/l*p.speed*dt;p.y+=dy/l*p.speed*dt;}
+  p.x=clamp(p.x,p.r,W-p.r);p.y=clamp(p.y,p.r,H-p.r);
+  aimPlayer(p);
+  if(p.id===1&&(mouse.down||keys.Space||touchFiring))shoot(p);
+  if(p.id===2&&keys.ShiftRight)shoot(p);
+  p.cd=Math.max(0,p.cd-dt);
+  if(p.id===1&&keys.KeyQ){if(!p.qLatch){build(p);p.qLatch=true;}}else if(p.id===2&&keys.KeyO){if(!p.qLatch){build(p);p.qLatch=true;}}else p.qLatch=false;
+  if((p.id===1&&keys.KeyE)||(p.id===2&&keys.KeyP)){if(!p.healLatch){heal(p);p.healLatch=true;}}else p.healLatch=false;
+}
+function updateBots(dt){
+  const fighters=allFighters();
+  bots.forEach(b=>{
+    if(!b.alive)return;
+    b.cd=Math.max(0,b.cd-dt);b.think-=dt;
+    if(b.think<=0){b.think=rand(.25,.65);let candidates=fighters.filter(f=>f!==b);b.target=candidates.sort((a,c)=>dist(a,b)-dist(c,b))[0]||null;}
+    let t=b.target;
+    if(t&&t.alive){
+      let a=Math.atan2(t.y-b.y,t.x-b.x),d=dist(b,t);b.angle=a;
+      let move=d>190?1:d<115?-.55:0;
+      b.x+=Math.cos(a)*b.speed*move*dt+Math.cos(a+Math.PI/2)*Math.sin(elapsed*2+b.x)*25*dt;
+      b.y+=Math.sin(a)*b.speed*move*dt+Math.sin(a+Math.PI/2)*Math.sin(elapsed*2+b.y)*25*dt;
+      if(d<390&&b.cd<=0){b.cd=rand(.55,1.0);bullets.push({x:b.x+Math.cos(a)*17,y:b.y+Math.sin(a)*17,vx:Math.cos(a)*390,vy:Math.sin(a)*390,life:1.3,owner:b,damage:10});}
+    }
+    b.x=clamp(b.x,b.r,W-b.r);b.y=clamp(b.y,b.r,H-b.r);
+  });
+}
+function update(dt){
+  elapsed+=dt;players.forEach(p=>updatePlayer(p,dt));updateBots(dt);
+  bullets.forEach(b=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+    if(b.x<0||b.x>W||b.y<0||b.y>H)b.life=0;
+    for(const f of allFighters()){if(f!==b.owner&&dist(f,b)<f.r+4){hit(f,b.damage,b.owner);b.life=0;break;}}
+    for(const w of walls){if(b.life>0&&b.x>w.x-w.w/2&&b.x<w.x+w.w/2&&b.y>w.y-w.h/2&&b.y<w.y+w.h/2){w.hp-=b.damage;b.life=0;}}
+  });
+  bullets=bullets.filter(b=>b.life>0);walls.forEach(w=>w.life-=dt);walls=walls.filter(w=>w.life>0&&w.hp>0);
+  for(const p of players){if(!p.alive)continue;for(const l of loot){if(!l.taken&&Math.hypot(p.x-l.x,p.y-l.y)<28){l.taken=true;if(l.type==='crate'){p.ammo+=18;p.shield=Math.min(100,p.shield+20);say('Supply crate: ammo +18, shield +20');}if(l.type==='ammo'){p.ammo+=25;say('Ammo +25');}if(l.type==='shield'){p.shield=Math.min(100,p.shield+35);say('Shield +35');}if(l.type==='med'){p.med++;say('Medkit collected');}}}}
+  storm.wait-=dt;
+  if(storm.wait<=0){storm.phase++;storm.wait=23;storm.target=Math.max(48,storm.r-85);storm.shrink=1;}
+  if(storm.shrink){storm.r=Math.max(storm.target,storm.r-7*dt);if(storm.r<=storm.target)storm.shrink=0;}
+  for(const f of allFighters()){if(Math.hypot(f.x-storm.x,f.y-storm.y)>storm.r){hit(f,7*dt,null);}}
+  if(aliveCount()<=1||(!players.some(p=>p.alive))){finish();}
+}
+function finish(){
+  if(ended)return;ended=true;running=false;
+  const winner=players.find(p=>p.alive);
+  overlay.style.display='flex';
+  overlay.querySelector('.panel').innerHTML=`<h1>${winner?'🏆 VICTORY ROYALE!':'MATCH OVER'}</h1><p class="sub">${winner?(mode==='duo'?'Your team survived!':'You are the last one standing!'):'Better luck next drop.'}</p><p style="font-size:22px">Eliminations: <b>${kills}</b></p><button id="again" style="width:100%;background:#f0a928;color:#182235">PLAY AGAIN</button><div class="help">Dropzone Royale · Thanks for playing</div>`;
+  $('again').onclick=()=>{overlay.querySelector('.panel').innerHTML=menuHTML;wireMenu();overlay.style.display='flex';hud.style.display='none';};
+}
+const menuHTML=`<h1>DROPZONE <span style="color:#ffc34e">ROYALE</span></h1><p class="sub">Drop in. Gear up. Stay inside the storm. Be the last one standing.</p><div class="choices"><button id="solo" class="selected">SOLO<br><small>1 player + bots</small></button><button id="duo" class="secondary">LOCAL DUO<br><small>2 players + bots</small></button></div><button id="start" style="width:100%;background:#f0a928;color:#182235;font-size:19px">DEPLOY</button><div class="help"><b>Player 1:</b> WASD, mouse to aim, click or Space to fire, Q to build, E to heal.<br><b>Player 2:</b> Arrow keys, aim with IJKL, Right Shift to fire, O to build, P to heal.<br>Find glowing loot crates for ammo, shield and medkits. Local Duo is same-device multiplayer.</div>`;
+function wireMenu(){
+  $('solo').onclick=()=>{mode='solo';$('solo').className='selected';$('duo').className='secondary';};
+  $('duo').onclick=()=>{mode='duo';$('duo').className='selected';$('solo').className='secondary';};
+  $('start').onclick=startGame;
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  // grass pattern
+  ctx.fillStyle='#83c95d';ctx.fillRect(0,0,W,H);
+  for(let y=15;y<H;y+=35)for(let x=15;x<W;x+=35){ctx.fillStyle=((x+y)%3?'#75bd55':'#8bd366');ctx.fillRect(x+(y%17),y%13,2,2);}
+  // paths and ponds
+  ctx.fillStyle='#d8c58c';ctx.beginPath();ctx.moveTo(0,510);ctx.quadraticCurveTo(280,430,490,510);ctx.quadraticCurveTo(700,600,1000,430);ctx.lineTo(1000,470);ctx.quadraticCurveTo(700,640,480,550);ctx.quadraticCurveTo(260,470,0,550);ctx.fill();
+  ctx.fillStyle='#55bce0';ctx.beginPath();ctx.ellipse(770,175,105,58,-.25,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#d4f4ff';ctx.lineWidth=4;ctx.stroke();
+  // buildings
+  const buildings=[[130,125,110,80],[340,100,90,72],[650,90,100,75],[835,365,110,85],[280,500,120,82],[600,500,105,80],[440,300,100,72]];
+  buildings.forEach(([x,y,w,h],i)=>{ctx.fillStyle='#b66d4e';ctx.fillRect(x,y,w,h);ctx.fillStyle='#e9b77b';ctx.fillRect(x+7,y+7,w-14,h-14);ctx.fillStyle='#5b7185';ctx.fillRect(x+w*.38,y+h*.35,w*.24,h*.3);ctx.fillStyle='#f5d36c';ctx.fillRect(x+w*.12,y+h*.18,14,14);ctx.fillRect(x+w*.72,y+h*.18,14,14);ctx.fillStyle='#754331';ctx.fillRect(x-5,y-10,w+10,15);});
+  // trees
+  for(let i=0;i<45;i++){let x=(i*173+61)%W,y=(i*97+40)%H;if(buildings.some(([bx,by,bw,bh])=>x>bx-15&&x<bx+bw+15&&y>by-15&&y<by+bh+15))continue;circle(x,y+5,13,'#5a9b43');circle(x-5,y,12,'#4caa4c');circle(x+5,y-3,10,'#72c65a');}
+  // loot
+  loot.forEach(l=>{if(l.taken)return;let col=l.type==='crate'?'#ffd34f':l.type==='ammo'?'#d7e5f1':l.type==='shield'?'#46baff':'#f07878';ctx.shadowColor=col;ctx.shadowBlur=12;ctx.fillStyle=col;ctx.fillRect(l.x-9,l.y-9,18,18);ctx.shadowBlur=0;ctx.strokeStyle='#fff';ctx.strokeRect(l.x-9,l.y-9,18,18);});
+  walls.forEach(w=>{ctx.fillStyle='#b9d5e8';ctx.fillRect(w.x-w.w/2,w.y-w.h/2,w.w,w.h);ctx.strokeStyle='#527b99';ctx.lineWidth=3;ctx.strokeRect(w.x-w.w/2,w.y-w.h/2,w.w,w.h);});
+  // storm safe circle
+  ctx.save();ctx.fillStyle='#8d69dc25';ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='destination-out';ctx.beginPath();ctx.arc(storm.x,storm.y,storm.r,0,Math.PI*2);ctx.fill();ctx.restore();
+  ctx.beginPath();ctx.arc(storm.x,storm.y,storm.r,0,Math.PI*2);ctx.strokeStyle='#9b7bff';ctx.lineWidth=5;ctx.stroke();
+  // bullets
+  bullets.forEach(b=>circle(b.x,b.y,4,players.includes(b.owner)?'#fff17a':'#ff7b65'));
+  // fighters
+  [...bots,...players].forEach(f=>{if(!f.alive)return;
+    ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle);
+    ctx.fillStyle='#18263b55';ctx.beginPath();ctx.ellipse(2,8,15,9,0,0,Math.PI*2);ctx.fill();
+    circle(0,0,f.r,f.color);ctx.fillStyle='#fff';ctx.fillRect(3,-5,9,4);ctx.fillStyle='#26384a';ctx.fillRect(8,-3,16,6);
+    ctx.restore();
+    ctx.fillStyle='#172334';ctx.fillRect(f.x-16,f.y-25,32,5);ctx.fillStyle='#41db70';ctx.fillRect(f.x-16,f.y-25,32*f.hp/100,5);
+    if(players.includes(f)){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x,f.y,18,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText('P'+f.id,f.x,f.y+31);}
+  });
+  // compass / minimap
+  ctx.fillStyle='#102036c9';ctx.fillRect(W-135,H-112,120,96);ctx.strokeStyle='#ffffff88';ctx.strokeRect(W-135,H-112,120,96);
+  ctx.fillStyle='#83c95d';ctx.fillRect(W-130,H-107,110,86);ctx.strokeStyle='#9b7bff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(W-75,H-64,storm.r/W*55,0,Math.PI*2);ctx.stroke();
+  [...players,...bots].forEach(f=>{if(f.alive){circle(W-130+f.x/W*110,H-107+f.y/H*86,players.includes(f)?3:2,players.includes(f)?'#fff':'#e75b72');}});
+  $('players').textContent=aliveCount();$('kills').textContent=kills;
+  const p=players[0];if(p){$('healthFill').style.width=p.hp+'%';$('shieldFill').style.width=p.shield+'%';$('ammo').textContent='🔫 '+p.ammo+' · 🧱 '+p.build+' · 🩹 '+p.med;}
+  $('stormText').textContent=Math.round(storm.r/4.9)+'%';$('phase').textContent=storm.wait>0?'Next shrink in '+Math.ceil(storm.wait)+'s':'Storm closing!';
+}
+function loop(t){if(!running)return;let dt=Math.min((t-last)/1000,.04);last=t;update(dt);draw();if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.opacity=0;}if(running)requestAnimationFrame(loop);}
+function pointerPos(e){const r=canvas.getBoundingClientRect();mouse.x=(e.clientX-r.left)*W/r.width;mouse.y=(e.clientY-r.top)*H/r.height;}
+canvas.addEventListener('pointermove',pointerPos);canvas.addEventListener('pointerdown',e=>{pointerPos(e);mouse.down=true;});window.addEventListener('pointerup',()=>mouse.down=false);
+window.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();});
+window.addEventListener('keyup',e=>keys[e.code]=false);
+$('restart').onclick=()=>{overlay.querySelector('.panel').innerHTML=menuHTML;wireMenu();overlay.style.display='flex';hud.style.display='none';running=false;};
+wireMenu();
+// Touchscreen controls: left pad moves; right pad aims; buttons fire/build/heal.
+function bindPad(id, dotId, onVector){
+  const pad=$(id), dot=$(dotId); let active=false, pid=null;
+  function move(e){
+    const r=pad.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    let dx=e.clientX-cx, dy=e.clientY-cy, max=r.width*.34, len=Math.hypot(dx,dy);
+    if(len>max){dx=dx/len*max;dy=dy/len*max;}
+    dot.style.transform=`translate(${dx}px,${dy}px)`;
+    onVector(dx/max,dy/max);
+  }
+  pad.addEventListener('pointerdown',e=>{active=true;pid=e.pointerId;pad.setPointerCapture(pid);move(e);e.preventDefault();});
+  pad.addEventListener('pointermove',e=>{if(active&&e.pointerId===pid)move(e);});
+  const end=e=>{if(active&&e.pointerId===pid){active=false;dot.style.transform='translate(0,0)';onVector(0,0);}};
+  pad.addEventListener('pointerup',end);pad.addEventListener('pointercancel',end);
+}
+bindPad('stick','stickDot',(x,y)=>{touchMove={x,y};});
+bindPad('aimPad','aimDot',(x,y)=>{if(Math.hypot(x,y)>.15)touchAim={x,y};});
+$('fireTouch').addEventListener('pointerdown',e=>{touchFiring=true;e.preventDefault();});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>$('fireTouch').addEventListener(ev,()=>touchFiring=false));
+$('healTouch').addEventListener('pointerdown',e=>{if(players[0])heal(players[0]);e.preventDefault();});
+$('buildTouch').addEventListener('pointerdown',e=>{if(players[0])build(players[0]);e.preventDefault();});
+})();
+</script>
+</body>
+</html>
